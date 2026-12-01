@@ -29,7 +29,7 @@ function proxima(a){
 }
 const porMes=a=>a.freq==="Anual"?(+a.valor||0)/12:(+a.valor||0);
 const porAno=a=>a.freq==="Anual"?(+a.valor||0):(+a.valor||0)*12;
-const of=t=>items.filter(i=>i.t===t&&!i.oculto);
+const of=t=>items.filter(i=>i.t===t&&!i.oculto&&!i.ignorar);
 const soma=l=>l.reduce((s,x)=>s+(+x.valor||0),0);
 const ordemData=(a,b)=>(b.data||"").localeCompare(a.data||"")||(b.criado||0)-(a.criado||0);
 
@@ -69,7 +69,7 @@ function render(){
   // ---------- GASTOS ----------
   const [y,m]=mes.split("-").map(Number);
   $("#m-label").textContent=MESES[m-1][0].toUpperCase()+MESES[m-1].slice(1)+" "+y;
-  const movsMes=items.filter(i=>!i.oculto&&(i.t==="gasto"||i.t==="entrada"||i.t==="fatura")&&(i.data||"").slice(0,7)===mes);
+  const movsMes=items.filter(i=>!i.oculto&&!i.ignorar&&(i.t==="gasto"||i.t==="entrada"||i.t==="fatura")&&(i.data||"").slice(0,7)===mes);
   const contasMes=["Todas",...CONTAS.filter(c=>movsMes.some(i=>i.pag===c)),...[...new Set(movsMes.map(i=>i.pag).filter(c=>c&&!CONTAS.includes(c)))]];
   if(!contasMes.includes(contaFiltro)) contaFiltro="Todas";
   $("#g-contas").innerHTML=contasMes.length>2?contasMes.map(c=>`<button class="chip ${c===contaFiltro?"on":""}" data-conta="${esc(c)}">${esc(c)}</button>`).join(""):"";
@@ -170,8 +170,8 @@ function mesmoLancamento(m,e){
 // Confere tudo de novo: liga cada lançamento seu ao do extrato mais próximo e esconde a cópia do extrato
 async function reconciliar(lista){
   const L=lista||items;
-  const M=L.filter(i=>(i.t==="gasto"||i.t==="entrada")&&i.origem!=="extrato");
-  const E=L.filter(i=>(i.t==="gasto"||i.t==="entrada")&&i.origem==="extrato");
+  const M=L.filter(i=>(i.t==="gasto"||i.t==="entrada")&&i.origem!=="extrato"&&!i.ignorar);
+  const E=L.filter(i=>(i.t==="gasto"||i.t==="entrada")&&i.origem==="extrato"&&!i.ignorar);
   const pares=[];
   for(const m of M) for(const e of E) if(mesmoLancamento(m,e)) pares.push([Math.abs(parse(e.data)-parse(m.data)),m,e]);
   pares.sort((a,b)=>a[0]-b[0]);
