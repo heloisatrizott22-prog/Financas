@@ -3,7 +3,7 @@
 
 export function iniciarApp(store, opts = {}) {
 const CATS=["Mercado","Delivery e restaurantes","Combustível e pedágio","Seguro do carro","Carro (outros)","Casa","Contas da casa","Compras","Beleza","Academia","Saúde","Transporte (Uber)","Lazer","Viagem","Dízimo e doações","Assinaturas","Trabalho e ferramentas","Transferências (Zelle e outros)","Saque em dinheiro","Taxas e juros","Outros"];
-const CATS_ENTRADA=["Renda","Trabalho","Reembolso","Presente","Outros"];
+const CATS_ENTRADA=["Salário","Renda","Trabalho","Reembolso","Presente","Outros"];
 const CONTAS=["Dinheiro","Cheque","Santander conta corrente","Santander cartão 3190","Cartão Consumers","Cartão Amazon","Cartão Macy's","Zelle"];
 const MESES=["janeiro","fevereiro","março","abril","maio","junho","julho","agosto","setembro","outubro","novembro","dezembro"];
 const $=s=>document.querySelector(s);
@@ -50,6 +50,10 @@ function render(){
 
   $("#s-patr").textContent=money(guard+inv);
   $("#s-gastos").textContent=money(gMes);
+  { const sal=items.filter(ehSalario); const n=new Date(); const ant=mesDe(new Date(n.getFullYear(),n.getMonth()-1,1));
+    const sm=soma(sal.filter(i=>(i.data||"").slice(0,7)===mAtual)), sa=soma(sal.filter(i=>(i.data||"").slice(0,7)===ant));
+    if($("#s-sal")) $("#s-sal").textContent=money(sm);
+    if($("#s-sal-ant")) $("#s-sal-ant").textContent=nomeMesC(ant)+": "+money(sa); }
   { const n=new Date(); const ant=mesDe(new Date(n.getFullYear(),n.getMonth()-1,1)); const gAnt=soma(gastos.filter(g=>(g.data||"").slice(0,7)===ant));
     const el=$("#s-gastos-ant"); if(el) el.textContent=MESES[+ant.slice(5)-1][0].toUpperCase()+MESES[+ant.slice(5)-1].slice(1)+": "+money(gAnt); }
   $("#s-assin").textContent=money(aMes);
@@ -118,7 +122,7 @@ function render(){
 
   if(opts.afterRender) opts.afterRender(items);
 }
-const ICONES={"Mercado":"🛒","Delivery e restaurantes":"🍔","Combustível e pedágio":"⛽","Seguro do carro":"🚗","Carro (outros)":"🔧","Casa":"🏠","Contas da casa":"💡","Compras":"🛍️","Beleza":"💅","Academia":"🏋️","Saúde":"🩺","Transporte (Uber)":"🚕","Lazer":"🎉","Viagem":"✈️","Dízimo e doações":"⛪","Assinaturas":"🔁","Trabalho e ferramentas":"🧰","Transferências (Zelle e outros)":"↔️","Saque em dinheiro":"💵","Taxas e juros":"⚠️","Outros":"•","Renda":"💰","Pagamento de fatura":"💳"};
+const ICONES={"Mercado":"🛒","Delivery e restaurantes":"🍔","Combustível e pedágio":"⛽","Seguro do carro":"🚗","Carro (outros)":"🔧","Casa":"🏠","Contas da casa":"💡","Compras":"🛍️","Beleza":"💅","Academia":"🏋️","Saúde":"🩺","Transporte (Uber)":"🚕","Lazer":"🎉","Viagem":"✈️","Dízimo e doações":"⛪","Assinaturas":"🔁","Trabalho e ferramentas":"🧰","Transferências (Zelle e outros)":"↔️","Saque em dinheiro":"💵","Taxas e juros":"⚠️","Outros":"•","Renda":"💰","Salário":"💼","Pagamento de fatura":"💳"};
 const ic=c=>`<div class="ic">${ICONES[c]||"•"}</div>`;
 const EMOJIS=["☕","🍔","🍕","🥪","🍣","🍽️","🥐","🍦","🍺","🛵","🛒","🥦","🍎","⛽","🚕","🚗","🛣️","🛡️","🏋️","💅","💇","💊","🩺","👕","👟","👜","💍","📦","🎁","🏠","💡","📶","📱","💻","📺","🎵","🎬","🎮","✈️","🏨","🐶","👶","📚","🔨","🧰","📮","💸","💵","💳","⚠️","💰","🎉","⛪","❤️","🧾","🔁","🤖","☁️","🖼️","📊","🌸","🎨","📈","🐷","🏦","🔑","🧘"];
 const EMO_RE=[
@@ -141,7 +145,7 @@ const EMO_RE=[
 function emojiAuto(desc,cat,tipo){
   const d=desc||"";
   if(tipo==="fatura") return "💳";
-  if(tipo==="entrada") return /cheque|check/i.test(d)?"🧾":"💰";
+  if(tipo==="entrada") return /cheque|check/i.test(d)?"🧾":(cat==="Salário"||/sal[aá]rio/i.test(d))?"💼":"💰";
   for(const [re,e] of EMO_RE) if(re.test(d)) return e;
   return ICONES[cat]&&ICONES[cat]!=="•"?ICONES[cat]:"💸";
 }
@@ -151,6 +155,33 @@ function montarGrade(grid,atual,onPick){
   grid.innerHTML=`<button type="button" class="auto" data-e="">✨ Automático (escolhe pelo nome)</button>`+EMOJIS.map(e=>`<button type="button" data-e="${e}" class="${e===atual?"on":""}">${e}</button>`).join("");
   grid.onclick=ev=>{const b=ev.target.closest("button");if(!b)return;onPick(b.dataset.e);grid.classList.add("hide")};
 }
+// ---------- SALÁRIO ----------
+const ehSalario=i=>i.t==="entrada"&&!i.oculto&&!i.ignorar&&(i.cat==="Salário"||/sal[aá]rio/i.test(i.desc||""));
+function formaRecebimento(i){
+  const d=(i.desc||"").toLowerCase();
+  if(i.pag==="Cheque"||/cheque|check/.test(d)) return "Cheque";
+  if(i.pag==="Zelle"||/zelle/.test(d)) return "Zelle";
+  if(i.pag==="Dinheiro"||/atm|cash|dinheiro/.test(d)) return "Dinheiro";
+  return i.pag||"Outro";
+}
+const nomeMesC=m=>{const[y,mm]=m.split("-").map(Number);return MESES[mm-1][0].toUpperCase()+MESES[mm-1].slice(1)+(y!==new Date().getFullYear()?" "+y:"")};
+function abrirSalario(){
+  const sal=items.filter(ehSalario);
+  const porMes={};
+  sal.forEach(i=>{const m=(i.data||"").slice(0,7); if(!m) return; (porMes[m]=porMes[m]||{total:0,f:{},n:0}); porMes[m].total+=(+i.valor||0); porMes[m].n++; const f=formaRecebimento(i); porMes[m].f[f]=(porMes[m].f[f]||0)+(+i.valor||0);});
+  const meses=Object.keys(porMes).sort().reverse();
+  const max=Math.max(1,...meses.map(m=>porMes[m].total));
+  const media=meses.length?meses.reduce((s,m)=>s+porMes[m].total,0)/meses.length:0;
+  const ic={Cheque:"🧾",Zelle:"💸",Dinheiro:"💵"};
+  form.innerHTML=`<h3>💼 Salário</h3>
+    ${meses.length?`<div class="note" style="margin:0 0 12px">Média por mês: <b style="color:var(--ink)">${money(media)}</b></div>`+meses.map(m=>`<div class="card" style="margin-bottom:8px;padding:12px 14px"><div class="catrow" style="margin:0"><b>${esc(nomeMesC(m))}</b><b style="color:var(--accent)">${money(porMes[m].total)}</b></div><div class="bar"><i style="width:${Math.max(3,porMes[m].total/max*100)}%"></i></div><div class="note">${Object.entries(porMes[m].f).sort((a,b)=>b[1]-a[1]).map(([f,v])=>`${ic[f]||"💰"} ${esc(f)}: ${money(v)}`).join(" · ")}</div></div>`).join(""):`<div class="empty">Ainda não tem nada marcado como Salário. Ao lançar uma entrada, escolha a categoria <b>Salário</b>.</div>`}
+    <div class="note">Entra aqui tudo que estiver na categoria <b>Salário</b> (ou com "salário" no nome), seja cheque, Zelle ou dinheiro.</div>
+    <div class="btns"><button type="button" class="btn sec" id="sal-fechar">Fechar</button><button type="button" class="btn pri" id="sal-novo">+ Lançar salário</button></div>`;
+  $("#sal-fechar").onclick=fechar;
+  $("#sal-novo").onclick=()=>abrir("gasto",null,{t:"entrada",cat:"Salário",desc:"Salário"});
+  bg.style.display="block"; requestAnimationFrame(()=>sheet.classList.add("open"));
+}
+
 function rowMov(g){
   if(g.t==="entrada") return `<button type="button" class="row" data-edit="${esc(g.id)}">${icE(emojiDe(g))}<div class="main"><div class="t">${esc(g.desc||"Entrada")}</div><div class="s">${esc(g.pag||"")} · ${fmtData(parse(g.data))}${g.conferido?' · <span style="color:var(--accent)">'+(g.pag==="Cheque"?"✓ depositado":"✓ no extrato")+'</span>':""}</div></div><div class="amt" style="color:var(--accent)">+${money(+g.valor)}</div></button>`;
   if(g.t==="fatura") return `<button type="button" class="row dim" data-edit="${esc(g.id)}">${icE(emojiDe(g))}<div class="main"><div class="t">${esc(g.desc)}</div><div class="s">Pagamento de fatura (não conta como gasto) · ${fmtData(parse(g.data))}</div></div><div class="amt">${money(+g.valor)}</div></button>`;
@@ -224,6 +255,7 @@ function show(v){
   document.querySelectorAll("nav.tabs button").forEach(b=>b.classList.toggle("on",b.dataset.v===v));
   window.scrollTo(0,0);
 }
+if($("#card-sal")) $("#card-sal").onclick=abrirSalario;
 if($("#card-gastos")) $("#card-gastos").onclick=()=>{ show("gastos"); };
 $("#m-prev").onclick=()=>{const[y,m]=mes.split("-").map(Number);mes=mesDe(new Date(y,m-2,1));render()};
 $("#m-next").onclick=()=>{const[y,m]=mes.split("-").map(Number);mes=mesDe(new Date(y,m,1));render()};
@@ -253,7 +285,7 @@ function abrir(t,it,pre){
     <label>Valor ($)</label><input name="valor" type="number" inputmode="decimal" step="0.01" required value="${esc(v.valor??"")}">
     <label>Descrição</label><div class="descrow"><button type="button" class="emobtn" id="f-emoji">${esc(v.emoji||emojiAuto(v.desc,v.cat,tipo))}</button><input name="desc" id="f-desc" placeholder="Ex.: almoço, mercado, salário" value="${esc(v.desc||"")}"></div>
     <div class="emogrid hide" id="f-grid" style="margin-top:8px"></div><input type="hidden" name="emoji" value="${esc(v.emoji||"")}">
-    <label>Categoria</label><select name="cat" id="f-cat">${opts_(tipo==="entrada"?CATS_ENTRADA:CATS,v.cat||(tipo==="entrada"?"Renda":"Mercado"))}</select>
+    <label>Categoria</label><select name="cat" id="f-cat">${opts_(tipo==="entrada"?CATS_ENTRADA:CATS,v.cat||(tipo==="entrada"?"Salário":"Mercado"))}</select>
     <label>Conta / forma de pagamento</label><select name="pag">${opts_(CONTAS,v.pag||"Dinheiro")}</select>
     <label>Data</label><input name="data" type="date" required value="${esc(v.data||iso(new Date()))}">`;
   } else if(t==="assin"){
@@ -340,7 +372,13 @@ const PALAVRAS=[
   [/d[ií]zimo|missa|igreja|oferta|doa[cç][aã]o|par[oó]quia|church|tithe/i,"Dízimo e doações"]
 ];
 function adivinharCat(desc,tipo){
-  if(tipo==="entrada") return "Renda";
+  if(tipo==="entrada"){
+    const d=(desc||"").trim().toLowerCase();
+    if(/sal[aá]rio|pagamento do trabalho|paycheck/.test(d)) return "Salário";
+    const igual=d?[...items].filter(i=>i.t==="entrada"&&(i.desc||"").toLowerCase()===d).sort(ordemData)[0]:null;
+    if(igual&&igual.cat) return igual.cat;
+    return "Salário";
+  }
   const d=(desc||"").trim().toLowerCase(); if(!d) return null;
   const igual=[...items].filter(i=>i.t==="gasto"&&(i.desc||"").toLowerCase()===d).sort(ordemData)[0];
   if(igual&&igual.cat) return igual.cat;
@@ -401,7 +439,7 @@ if(elL){
   $("#l-x").onclick=fecharLancar;
   elL.querySelectorAll(".tipo button").forEach(b=>b.onclick=()=>{
     L.tipo=b.dataset.tipo;
-    fillSelect($("#l-cat"),L.tipo==="entrada"?CATS_ENTRADA:["Categoria…",...CATS],L.tipo==="entrada"?"Renda":"Categoria…");
+    fillSelect($("#l-cat"),L.tipo==="entrada"?CATS_ENTRADA:["Categoria…",...CATS],L.tipo==="entrada"?"Salário":"Categoria…");
     L.catManual=false; lRender(); lEmoji();
   });
   $("#l-teclado").onclick=e=>{
@@ -516,6 +554,12 @@ async function responder(txt){
   const semDados=!gM.length&&!eM.length;
   const dica=()=>{ if(!semDados) return ""; const um=ultimoMesComDados(); return um!==mes?`\n(Ainda não tem lançamentos em ${nomeMes(mes)}. Seu último mês com dados é ${nomeMes(um)}: pergunte "quanto gastei em ${MESES[+um.slice(5)-1]}".)`:""; };
 
+  if(/salario/.test(t)){
+    const sal=items.filter(ehSalario).filter(i=>(i.data||"").slice(0,7)===mes);
+    const f={}; sal.forEach(i=>{const k=formaRecebimento(i); f[k]=(f[k]||0)+(+i.valor||0)});
+    bolha(`Salário em ${nomeMes(mes)}: ${money(soma(sal))}${Object.keys(f).length?"\n"+Object.entries(f).map(([k,v])=>`• ${k}: ${money(v)}`).join("\n"):""}`,"ela");
+    return;
+  }
   if(/saldo|sobrou|quanto (eu )?tenho|como (eu )?to|como estou|resumo/.test(t)){
     const s=totE-totG;
     bolha(`Em ${nomeMes(mes)}:\n• Entradas: ${money(totE)}\n• Gastos: ${money(totG)}\n• ${s>=0?"Sobrou":"Faltou"}: ${money(Math.abs(s))}\n\nGuardado: ${money(guard)} · Investido: ${money(inv)}${dica()}`,"ela");
