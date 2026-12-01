@@ -14,7 +14,7 @@
 <link rel="icon" href="icons/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=15">
+<link rel="stylesheet" href="styles.css?v=16">
 </head>
 <body>
 
@@ -45,7 +45,7 @@
     <div id="aviso-notif"></div>
     <div class="grid">
       <div class="card stat big hero"><div class="lbl">Patrimônio (guardado + investido)</div><div class="val" id="s-patr">—</div></div>
-      <div class="card stat"><div class="lbl">Gastos neste mês</div><div class="val" id="s-gastos">—</div></div>
+      <div class="card stat" id="card-gastos" style="cursor:pointer"><div class="lbl">Gastos neste mês</div><div class="val" id="s-gastos">—</div><div class="note" id="s-gastos-ant" style="margin-top:4px"></div></div>
       <div class="card stat"><div class="lbl">Assinaturas por mês</div><div class="val" id="s-assin">—</div></div>
       <div class="card stat"><div class="lbl">Guardado</div><div class="val" id="s-guard">—</div></div>
       <div class="card stat"><div class="lbl">Investido</div><div class="val" id="s-inv">—</div></div>
@@ -153,6 +153,6 @@
 <div class="sheet-bg" id="sheet-bg"></div>
 <div class="sheet" id="sheet"><form id="form" autocomplete="off"></form></div>
 
-<script type="module" src="app.js?v=15"></script>
+<script type="module" src="app.js?v=16"></script>
 </body>
 </html>

@@ -50,6 +50,8 @@ function render(){
 
   $("#s-patr").textContent=money(guard+inv);
   $("#s-gastos").textContent=money(gMes);
+  { const n=new Date(); const ant=mesDe(new Date(n.getFullYear(),n.getMonth()-1,1)); const gAnt=soma(gastos.filter(g=>(g.data||"").slice(0,7)===ant));
+    const el=$("#s-gastos-ant"); if(el) el.textContent=MESES[+ant.slice(5)-1][0].toUpperCase()+MESES[+ant.slice(5)-1].slice(1)+": "+money(gAnt); }
   $("#s-assin").textContent=money(aMes);
   $("#s-guard").textContent=money(guard);
   $("#s-inv").textContent=money(inv);
@@ -222,6 +224,7 @@ function show(v){
   document.querySelectorAll("nav.tabs button").forEach(b=>b.classList.toggle("on",b.dataset.v===v));
   window.scrollTo(0,0);
 }
+if($("#card-gastos")) $("#card-gastos").onclick=()=>{ show("gastos"); };
 $("#m-prev").onclick=()=>{const[y,m]=mes.split("-").map(Number);mes=mesDe(new Date(y,m-2,1));render()};
 $("#m-next").onclick=()=>{const[y,m]=mes.split("-").map(Number);mes=mesDe(new Date(y,m,1));render()};
 $("#a-filtro").onclick=e=>{const b=e.target.closest(".chip");if(!b)return;filtro=b.dataset.f;document.querySelectorAll("#a-filtro .chip").forEach(c=>c.classList.toggle("on",c===b));render()};
