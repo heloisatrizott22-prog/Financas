@@ -31,18 +31,13 @@ const porMes=a=>a.freq==="Anual"?(+a.valor||0)/12:(+a.valor||0);
 const porAno=a=>a.freq==="Anual"?(+a.valor||0):(+a.valor||0)*12;
 const of=t=>items.filter(i=>i.t===t&&!i.oculto&&!i.ignorar);
 const soma=l=>l.reduce((s,x)=>s+(+x.valor||0),0);
-// ---- moedas (US$ e R$) ----
-let COT=5.4, cotManual=false;
-try{const c=+localStorage.getItem("cotBRL");if(c>0)COT=c;cotManual=localStorage.getItem("cotManual")==="1"}catch(e){}
-const emUSD=b=>b.moeda==="BRL"?(+b.valor||0)/COT:(+b.valor||0);
-const somaUSD=l=>l.reduce((s,b)=>s+emUSD(b),0);
+// ---- moedas (US$ e R$) — nunca converte, cada moeda fica separada ----
 const real=n=>"R$ "+(n||0).toLocaleString("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:2});
-const valorBem=b=>b.moeda==="BRL"?real(+b.valor):money(+b.valor);
-function salvarCot(v,manual){COT=v;cotManual=manual;try{localStorage.setItem("cotBRL",String(v));localStorage.setItem("cotManual",manual?"1":"0")}catch(e){}}
-async function buscarCotacao(){
-  if(cotManual) return;
-  try{const r=await fetch("https://open.er-api.com/v6/latest/USD");const j=await r.json();const v=j&&j.rates&&j.rates.BRL;if(v>0){salvarCot(+v,false);render()}}catch(e){}
-}
+const fmtM=(n,m)=>m==="BRL"?real(n):money(n);
+const valorBem=b=>fmtM(+b.valor,b.moeda);
+const somaM=(l,m)=>soma(l.filter(b=>(b.moeda==="BRL"?"BRL":"USD")===m));
+const duas=(l)=>{const u=somaM(l,"USD"),r=somaM(l,"BRL");return {u,r}};
+const duasTxt=(l,sep)=>{const {u,r}=duas(l);return money(u)+(r?(sep||" · ")+real(r):"")};
 // ---- metas ----
 const mesesAte=d=>{const h=today();return (d.getFullYear()-h.getFullYear())*12+(d.getMonth()-h.getMonth())};
 function sobraMedia(){
@@ -61,17 +56,17 @@ function infoMeta(g){
 const emojiMeta=g=>g.emoji||(/carro|auto|moto/i.test(g.nome||"")?"🚗":/casa|apart/i.test(g.nome||"")?"🏠":/viag/i.test(g.nome||"")?"✈️":/emerg|reserva/i.test(g.nome||"")?"🛟":g.tipo==="compra"?"🛍️":"🎯");
 const mesAno=d=>MESES[d.getMonth()].slice(0,3)+"/"+String(d.getFullYear()).slice(2);
 function rowMeta(g){
-  const x=infoMeta(g), sm=sobraMedia(), L=[];
-  L.push(x.falta>0?`Falta ${money(x.falta)}`+(g.tipo==="compra"?" para a entrada":""):"🎉 Meta alcançada!");
-  if(x.porMes) L.push(`guarde ${money(x.porMes)}/mês até ${mesAno(x.prazo)}`);
+  const x=infoMeta(g), M=v=>fmtM(v,g.moeda), sm=g.moeda==="BRL"?null:sobraMedia(), L=[];
+  L.push(x.falta>0?`Falta ${M(x.falta)}`+(g.tipo==="compra"?" para a entrada":""):"🎉 Meta alcançada!");
+  if(x.porMes) L.push(`guarde ${M(x.porMes)}/mês até ${mesAno(x.prazo)}`);
   let L2="";
   if(g.tipo==="compra"&&+g.parcela>0){
-    L2=`Depois: ${+g.nParcelas?g.nParcelas+"× ":""}${money(+g.parcela)}/mês`+(+g.nParcelas?` (total ${money(g.parcela*g.nParcelas+(+g.alvo||0))})`:"");
+    L2=`Depois: ${+g.nParcelas?g.nParcelas+"× ":""}${M(+g.parcela)}/mês`+(+g.nParcelas?` (total ${M(g.parcela*g.nParcelas+(+g.alvo||0))})`:"");
     if(sm>0) L2+=` · ${Math.round(g.parcela/sm*100)}% da sua sobra`;
   }
   let L3="";
   if(x.porMes&&sm!=null) L3=sm>=x.porMes?`✅ Cabe na sua sobra média (${money(sm)}/mês)`:`⚠️ Sua sobra média é ${money(sm)}/mês`;
-  return `<button type="button" class="row" data-edit="${esc(g.id)}">${icE(emojiMeta(g))}<div class="main"><div class="t">${esc(g.nome)}</div><div class="bar"><i style="width:${Math.max(2,x.pct)}%"></i></div><div class="s">${Math.round(x.pct)}% · ${L.join(" · ")}</div>${L2?`<div class="s">${L2}</div>`:""}${L3?`<div class="s">${L3}</div>`:""}</div><div class="amt">${money(x.tem)}<small>de ${money(x.alvo)}</small></div></button>`;
+  return `<button type="button" class="row" data-edit="${esc(g.id)}">${icE(emojiMeta(g))}<div class="main"><div class="t">${esc(g.nome)}</div><div class="bar"><i style="width:${Math.max(2,x.pct)}%"></i></div><div class="s">${Math.round(x.pct)}% · ${L.join(" · ")}</div>${L2?`<div class="s">${L2}</div>`:""}${L3?`<div class="s">${L3}</div>`:""}</div><div class="amt">${M(x.tem)}<small>de ${M(x.alvo)}</small></div></button>`;
 }
 const ordemData=(a,b)=>(b.data||"").localeCompare(a.data||"")||(b.criado||0)-(a.criado||0);
 
@@ -86,12 +81,11 @@ function render(){
   const ativas=assins.filter(a=>a.status!=="cancelada");
   const mAtual=mesDe(new Date());
   const gMes=soma(gastos.filter(g=>(g.data||"").slice(0,7)===mAtual));
-  const guard=somaUSD(bens.filter(b=>b.tipo!=="Investimento"));
-  const inv=somaUSD(bens.filter(b=>b.tipo==="Investimento"));
+  const bG=bens.filter(b=>b.tipo!=="Investimento"), bI=bens.filter(b=>b.tipo==="Investimento");
   const metas=of("meta");
   const aMes=ativas.reduce((s,a)=>s+porMes(a),0);
 
-  $("#s-patr").textContent=money(guard+inv);
+  $("#s-patr").innerHTML=esc(money(somaM(bens,"USD")))+(somaM(bens,"BRL")?`<div class="val2">${esc(real(somaM(bens,"BRL")))}</div>`:"");
   $("#s-gastos").textContent=money(gMes);
   { const sal=items.filter(ehSalario); const n=new Date(); const ant=mesDe(new Date(n.getFullYear(),n.getMonth()-1,1));
     const sm=soma(sal.filter(i=>(i.data||"").slice(0,7)===mAtual)), sa=soma(sal.filter(i=>(i.data||"").slice(0,7)===ant));
@@ -100,8 +94,9 @@ function render(){
   { const n=new Date(); const ant=mesDe(new Date(n.getFullYear(),n.getMonth()-1,1)); const gAnt=soma(gastos.filter(g=>(g.data||"").slice(0,7)===ant));
     const el=$("#s-gastos-ant"); if(el) el.textContent=MESES[+ant.slice(5)-1][0].toUpperCase()+MESES[+ant.slice(5)-1].slice(1)+": "+money(gAnt); }
   $("#s-assin").textContent=money(aMes);
-  $("#s-guard").textContent=money(guard);
-  $("#s-inv").textContent=money(inv);
+  const dv=l=>{const {u,r}=duas(l);return esc(money(u))+(r?`<div class="val2">${esc(real(r))}</div>`:"")};
+  $("#s-guard").innerHTML=dv(bG);
+  $("#s-inv").innerHTML=dv(bI);
 
   if($("#h-metas")) $("#h-metas").innerHTML=metas.length?'<h2>Metas</h2><div class="list">'+metas.map(rowMeta).join("")+"</div>":"";
   const h=today(), lim=new Date(h); lim.setDate(lim.getDate()+30);
@@ -154,17 +149,14 @@ function render(){
   }).join(""):'<div class="empty">Nenhuma assinatura aqui.</div>';
 
   // ---------- PATRIMÔNIO ----------
-  $("#p-guard").textContent=money(guard); $("#p-inv").textContent=money(inv);
+  $("#p-guard").innerHTML=dv(bG); $("#p-inv").innerHTML=dv(bI);
   const rowBem=b=>{
     const meta=+b.meta>0?`<div class="bar"><i style="width:${Math.min(100,(+b.valor||0)/(+b.meta)*100)}%"></i></div><div class="s">Meta ${b.moeda==="BRL"?real(+b.meta):money(+b.meta)} · ${Math.round((+b.valor||0)/(+b.meta)*100)}%</div>`:"";
     const at=b.atualizado?"atualizado em "+fmtData(parse(b.atualizado)):"";
-    const conv=b.moeda==="BRL"?`<small>≈ ${money(emUSD(b))}</small>`:"";
-    return `<button type="button" class="row" data-edit="${esc(b.id)}">${icE(b.emoji||(b.tipo==="Investimento"?"📈":"🐷"))}<div class="main"><div class="t">${esc(b.nome)} <span class="pill">${b.moeda==="BRL"?"R$":"US$"}</span></div><div class="s">${esc(b.onde||"")}${b.onde&&at?" · ":""}${at}</div>${meta}</div><div class="amt">${valorBem(b)}${conv}</div></button>`;
+    return `<button type="button" class="row" data-edit="${esc(b.id)}">${icE(b.emoji||(b.tipo==="Investimento"?"📈":"🐷"))}<div class="main"><div class="t">${esc(b.nome)} <span class="pill">${b.moeda==="BRL"?"R$":"US$"}</span></div><div class="s">${esc(b.onde||"")}${b.onde&&at?" · ":""}${at}</div>${meta}</div><div class="amt">${valorBem(b)}</div></button>`;
   };
   const ec=bens.filter(b=>b.tipo!=="Investimento"), iv=bens.filter(b=>b.tipo==="Investimento");
-  { const usd=bens.filter(b=>b.moeda!=="BRL"), brl=bens.filter(b=>b.moeda==="BRL");
-    const tBRL=soma(brl);
-    $("#p-moedas").innerHTML=`<div class="catrow"><span>Em dólar</span><b>${money(soma(usd))}</b></div><div class="catrow"><span>Em real</span><b>${real(tBRL)}${tBRL?` <small style="color:var(--muted);font-weight:400">≈ ${money(tBRL/COT)}</small>`:""}</b></div><div class="catrow"><span>Cotação ${cotManual?"(sua)":"(automática)"}</span><button type="button" class="chip" id="b-cot">US$ 1 = ${real(COT)} ✏️</button></div><div id="cot-edit"></div>`;
+  {
     $("#p-metas").innerHTML=metas.length?metas.map(rowMeta).join(""):'<div class="empty">Toque em "+ Nova meta" para criar a meta do carro ou de juntar dinheiro.</div>';
     const sm=sobraMedia(); $("#m-sobra").textContent=sm==null?"":`Nos últimos 3 meses sobrou em média ${money(sm)} por mês (entradas menos gastos).`; }
   $("#p-econ").innerHTML=ec.length?ec.map(rowBem).join(""):'<div class="empty">Toque em "+ Adicionar guardado" para colocar poupança, caixinha ou dinheiro guardado.</div>';
@@ -314,11 +306,6 @@ $("#g-contas").onclick=e=>{const b=e.target.closest(".chip");if(!b)return;contaF
 document.addEventListener("click",e=>{const r=e.target.closest("[data-edit]");if(r){const it=items.find(i=>i.id===r.dataset.edit);if(it)abrir(it.t,it)}});
 if($("#add-econ")) $("#add-econ").onclick=()=>abrir("bem",null,{tipo:"Economia"});
 if($("#add-meta")) $("#add-meta").onclick=()=>abrir("meta",null,{tipo:"juntar"});
-document.addEventListener("click",e=>{
-  if(e.target.closest("#b-cot")){ $("#cot-edit").innerHTML=`<div class="descrow" style="margin-top:8px"><input id="cot-in" type="number" inputmode="decimal" step="0.01" placeholder="Ex.: 5.40" value="${COT.toFixed(2)}"><button type="button" class="btn pri" id="cot-ok">OK</button><button type="button" class="btn sec" id="cot-auto">Automática</button></div>`; return; }
-  if(e.target.closest("#cot-ok")){ const v=+$("#cot-in").value.replace(",","."); if(v>0){salvarCot(v,true);render()} return; }
-  if(e.target.closest("#cot-auto")){ salvarCot(COT,false); buscarCotacao(); render(); return; }
-});
 if($("#add-inv")) $("#add-inv").onclick=()=>abrir("bem",null,{tipo:"Investimento"});
 if($("#add-assin")) $("#add-assin").onclick=()=>abrir("assin");
 $("#fab").onclick=()=>{ if(view==="assin") abrir("assin"); else if(view==="patr") abrir("bem"); else abrir("gasto"); };
@@ -360,13 +347,14 @@ function abrir(t,it,pre){
     <label>Tipo de meta</label>${seg("tipo",[["juntar","🐷 Juntar dinheiro"],["compra","🚗 Comprar parcelado"]],tp)}
     <label>Nome</label><div class="descrow"><button type="button" class="emobtn" id="f-emoji">${esc(emojiMeta(v))}</button><input name="nome" id="f-desc" required placeholder="Ex.: Carro, Reserva de emergência" value="${esc(v.nome||"")}"></div>
     <div class="emogrid hide" id="f-grid" style="margin-top:8px"></div><input type="hidden" name="emoji" value="${esc(v.emoji||"")}">
-    <div class="two"><div><label id="l-alvo">${tp==="compra"?"Entrada ($)":"Quero juntar ($)"}</label><input name="alvo" type="number" inputmode="decimal" step="0.01" min="0" required value="${esc(v.alvo??"")}"></div>
-    <div><label>Já tenho ($)</label><input name="tem" type="number" inputmode="decimal" step="0.01" min="0" value="${esc(v.tem??"")}"></div></div>
-    ${it?`<label>Guardei mais agora ($)</label><input name="mais" type="number" inputmode="decimal" step="0.01" placeholder="Soma ao que você já tem" value="">`:""}
+    <label>Moeda</label>${seg("moeda",[["USD","🇺🇸 Dólar (US$)"],["BRL","🇧🇷 Real (R$)"]],v.moeda||"USD")}
+    <div class="two"><div><label id="l-alvo">${tp==="compra"?"Entrada":"Quero juntar"}</label><input name="alvo" type="number" inputmode="decimal" step="0.01" min="0" required value="${esc(v.alvo??"")}"></div>
+    <div><label>Já tenho</label><input name="tem" type="number" inputmode="decimal" step="0.01" min="0" value="${esc(v.tem??"")}"></div></div>
+    ${it?`<label>Guardei mais agora</label><input name="mais" type="number" inputmode="decimal" step="0.01" placeholder="Soma ao que você já tem" value="">`:""}
     <label>Até quando (opcional)</label><input name="prazo" type="date" value="${esc(v.prazo||"")}">
     <div id="f-compra" class="${tp==="compra"?"":"hide"}">
       <label>Preço total (opcional)</label><input name="total" type="number" inputmode="decimal" step="0.01" min="0" value="${esc(v.total||"")}">
-      <div class="two"><div><label>Parcela por mês ($)</label><input name="parcela" type="number" inputmode="decimal" step="0.01" min="0" value="${esc(v.parcela||"")}"></div>
+      <div class="two"><div><label>Parcela por mês</label><input name="parcela" type="number" inputmode="decimal" step="0.01" min="0" value="${esc(v.parcela||"")}"></div>
       <div><label>Nº de parcelas</label><input name="nParcelas" type="number" inputmode="numeric" step="1" min="0" value="${esc(v.nParcelas||"")}"></div></div>
     </div>`;
   } else {
@@ -384,7 +372,7 @@ function abrir(t,it,pre){
     const b=e.target.closest("button");if(!b)return;
     s.querySelectorAll("button").forEach(x=>x.classList.toggle("on",x===b));
     form.elements[s.dataset.seg].value=b.dataset.val;
-    if(tipoForm==="meta"&&s.dataset.seg==="tipo"){$("#f-compra").classList.toggle("hide",b.dataset.val!=="compra");$("#l-alvo").textContent=b.dataset.val==="compra"?"Entrada ($)":"Quero juntar ($)";}
+    if(tipoForm==="meta"&&s.dataset.seg==="tipo"){$("#f-compra").classList.toggle("hide",b.dataset.val!=="compra");$("#l-alvo").textContent=b.dataset.val==="compra"?"Entrada":"Quero juntar";}
     if(tipoForm==="gasto"&&s.dataset.seg==="tipo"){const c=$("#f-cat");const lst=b.dataset.val==="entrada"?CATS_ENTRADA:b.dataset.val==="fatura"?["Pagamento de fatura"]:CATS;c.innerHTML=opts_(lst,lst[0]);}
   });
   if(tipoForm==="meta"){
@@ -419,7 +407,7 @@ form.onsubmit=async e=>{
   let doc;
   if(tipoForm==="gasto") doc={t:f.tipo,valor:+f.valor,desc:f.desc.trim(),cat:f.cat,pag:f.pag,data:f.data,criado:editando?.criado||Date.now(),origem:editando?.origem||"app",emoji:f.emoji||""};
   else if(tipoForm==="assin") doc={t:"assin",nome:f.nome.trim(),valor:+f.valor,freq:f.freq,status:f.status,onde:f.onde.trim(),prox:f.prox||"",obs:f.obs.trim(),emoji:f.emoji||""};
-  else if(tipoForm==="meta") doc={t:"meta",tipo:f.tipo,nome:f.nome.trim(),emoji:f.emoji||"",alvo:+f.alvo,valor:+f.alvo,tem:Math.round(((+f.tem||0)+(+f.mais||0))*100)/100,prazo:f.prazo||"",total:+f.total||0,parcela:+f.parcela||0,nParcelas:Math.round(+f.nParcelas||0),criado:editando?.criado||Date.now()};
+  else if(tipoForm==="meta") doc={t:"meta",tipo:f.tipo,moeda:f.moeda||"USD",nome:f.nome.trim(),emoji:f.emoji||"",alvo:+f.alvo,valor:+f.alvo,tem:Math.round(((+f.tem||0)+(+f.mais||0))*100)/100,prazo:f.prazo||"",total:+f.total||0,parcela:+f.parcela||0,nParcelas:Math.round(+f.nParcelas||0),criado:editando?.criado||Date.now()};
   else doc={t:"bem",tipo:f.tipo,moeda:f.moeda||"USD",nome:f.nome.trim(),valor:+f.valor,onde:f.onde.trim(),meta:f.meta?+f.meta:0,atualizado:iso(new Date())};
   if(!isFinite(doc.valor)){$("#f-err").textContent="Coloque um valor válido.";return}
   salvando=true;
@@ -628,19 +616,18 @@ async function responder(txt){
 
   if(/\bmetas?\b|carro|falta para|quanto falta/.test(t)&&of("meta").length){
     const ms=of("meta"); const q=ms.filter(g=>t.includes(semAcento(g.nome||"").split(" ")[0]));
-    const l=(q.length?q:ms).map(g=>{const x=infoMeta(g);return `${emojiMeta(g)} ${g.nome}: tem ${money(x.tem)} de ${money(x.alvo)} (${Math.round(x.pct)}%)`+(x.falta>0?`\n   falta ${money(x.falta)}`+(x.porMes?`, guarde ${money(x.porMes)}/mês até ${mesAno(x.prazo)}`:""):" 🎉")+(g.tipo==="compra"&&+g.parcela>0?`\n   parcela depois: ${money(+g.parcela)}/mês`:"")});
+    const l=(q.length?q:ms).map(g=>{const x=infoMeta(g);const M=v=>fmtM(v,g.moeda);return `${emojiMeta(g)} ${g.nome}: tem ${M(x.tem)} de ${M(x.alvo)} (${Math.round(x.pct)}%)`+(x.falta>0?`\n   falta ${M(x.falta)}`+(x.porMes?`, guarde ${M(x.porMes)}/mês até ${mesAno(x.prazo)}`:""):" 🎉")+(g.tipo==="compra"&&+g.parcela>0?`\n   parcela depois: ${M(+g.parcela)}/mês`:"")});
     const sm=sobraMedia();
     bolha(l.join("\n\n")+(sm!=null?`\n\nSua sobra média: ${money(sm)}/mês.`:""),"ela"); return;
   }
   if(/guardad|economi|investid|patrimonio|reserva/.test(t)){
-    bolha(`Guardado: ${money(somaUSD(bens.filter(b=>b.tipo!=="Investimento")))}\nInvestido: ${money(somaUSD(bens.filter(b=>b.tipo==="Investimento")))}\nTotal: ${money(somaUSD(bens))}${bens.some(b=>b.moeda==="BRL")?`\n(Valores em real convertidos a US$ 1 = ${real(COT)})`:""}${!bens.length?"\n\nVocê ainda não cadastrou nada na aba Patrimônio.":""}`,"ela");
+    bolha(`Guardado: ${duasTxt(bens.filter(b=>b.tipo!=="Investimento"))}\nInvestido: ${duasTxt(bens.filter(b=>b.tipo==="Investimento"))}\nTotal: ${duasTxt(bens)}${!bens.length?"\n\nVocê ainda não cadastrou nada na aba Patrimônio.":""}`,"ela");
     return;
   }
   const mes=mesDaFrase(t);
   const doMes=l=>l.filter(i=>(i.data||"").slice(0,7)===mes);
   const gM=doMes(gastos), eM=doMes(entradas);
   const totG=soma(gM), totE=soma(eM);
-  const guard=somaUSD(bens.filter(b=>b.tipo!=="Investimento")), inv=somaUSD(bens.filter(b=>b.tipo==="Investimento"));
   const semDados=!gM.length&&!eM.length;
   const dica=()=>{ if(!semDados) return ""; const um=ultimoMesComDados(); return um!==mes?`\n(Ainda não tem lançamentos em ${nomeMes(mes)}. Seu último mês com dados é ${nomeMes(um)}: pergunte "quanto gastei em ${MESES[+um.slice(5)-1]}".)`:""; };
 
@@ -652,7 +639,7 @@ async function responder(txt){
   }
   if(/saldo|sobrou|quanto (eu )?tenho|como (eu )?to|como estou|resumo/.test(t)){
     const s=totE-totG;
-    bolha(`Em ${nomeMes(mes)}:\n• Entradas: ${money(totE)}\n• Gastos: ${money(totG)}\n• ${s>=0?"Sobrou":"Faltou"}: ${money(Math.abs(s))}\n\nGuardado: ${money(guard)} · Investido: ${money(inv)}${dica()}`,"ela");
+    bolha(`Em ${nomeMes(mes)}:\n• Entradas: ${money(totE)}\n• Gastos: ${money(totG)}\n• ${s>=0?"Sobrou":"Faltou"}: ${money(Math.abs(s))}\n\nGuardado: ${duasTxt(bens.filter(b=>b.tipo!=="Investimento"))}\nInvestido: ${duasTxt(bens.filter(b=>b.tipo==="Investimento"))}${dica()}`,"ela");
     return;
   }
   if(/cobranc|vai cobrar|vence|vencimento|proxim|chegando|debitar|descontar/.test(t)){
@@ -705,7 +692,6 @@ window.addEventListener("hashchange",rota);
 setTimeout(rota,0);
 
 render();
-setTimeout(buscarCotacao,1200);
 let jaConferiu=false;
 store.subscribe(list=>{items=list;render();
   if(!jaConferiu&&store.ready()&&items.some(i=>i.origem==="extrato")){ jaConferiu=true; setTimeout(()=>reconciliar().catch(()=>{}),1500); }
