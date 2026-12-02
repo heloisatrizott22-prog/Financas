@@ -4,6 +4,8 @@
 export function iniciarApp(store, opts = {}) {
 const CATS=["Mercado","Delivery e restaurantes","Combustível e pedágio","Seguro do carro","Carro (outros)","Casa","Contas da casa","Compras","Beleza","Academia","Saúde","Transporte (Uber)","Lazer","Viagem","Dízimo e doações","Assinaturas","Trabalho e ferramentas","Transferências (Zelle e outros)","Saque em dinheiro","Taxas e juros","Outros"];
 const CATS_ENTRADA=["Salário","Renda","Trabalho","Reembolso","Presente","Outros"];
+const MOTIVOS_DEP=["Salário da semana","Para pagar cartão ou conta","Dinheiro guardado","Outro motivo"];
+const CONTAS_BANCO=["Santander conta corrente","Outra conta"];
 const CONTAS=["Dinheiro","Cheque","Santander conta corrente","Santander cartão 3190","Cartão Consumers","Cartão Amazon","Cartão Macy's","Zelle"];
 const MESES=["janeiro","fevereiro","março","abril","maio","junho","julho","agosto","setembro","outubro","novembro","dezembro"];
 const $=s=>document.querySelector(s);
@@ -115,7 +117,7 @@ function render(){
   // ---------- GASTOS ----------
   const [y,m]=mes.split("-").map(Number);
   $("#m-label").textContent=MESES[m-1][0].toUpperCase()+MESES[m-1].slice(1)+" "+y;
-  const movsMes=items.filter(i=>!i.oculto&&!i.ignorar&&(i.t==="gasto"||i.t==="entrada"||i.t==="fatura")&&(i.data||"").slice(0,7)===mes);
+  const movsMes=items.filter(i=>!i.oculto&&!i.ignorar&&(i.t==="gasto"||i.t==="entrada"||i.t==="fatura"||i.t==="deposito")&&(i.data||"").slice(0,7)===mes);
   const contasMes=["Todas",...CONTAS.filter(c=>movsMes.some(i=>i.pag===c)),...[...new Set(movsMes.map(i=>i.pag).filter(c=>c&&!CONTAS.includes(c)))]];
   if(!contasMes.includes(contaFiltro)) contaFiltro="Todas";
   $("#g-contas").innerHTML=contasMes.length>2?contasMes.map(c=>`<button class="chip ${c===contaFiltro?"on":""}" data-conta="${esc(c)}">${esc(c)}</button>`).join(""):"";
@@ -125,7 +127,7 @@ function render(){
   $("#g-total").textContent=money(totG);
   $("#g-entr").textContent=money(totE);
   const saldo=totE-totG;
-  $("#g-saldo").textContent=(saldo>=0?"Sobrou ":"Faltou ")+money(Math.abs(saldo));
+  { const dep=soma(vis.filter(i=>i.t==="deposito")); $("#g-saldo").textContent=(saldo>=0?"Sobrou ":"Faltou ")+money(Math.abs(saldo))+(dep?` · 🏧 depositou ${money(dep)}`:""); }
   $("#g-saldo").style.color=saldo>=0?"var(--accent)":"var(--red)";
   const porCat={}; gV.forEach(g=>porCat[g.cat||"Outros"]=(porCat[g.cat||"Outros"]||0)+(+g.valor||0));
   const cats=Object.entries(porCat).filter(([,v])=>v>0).sort((a,b)=>b[1]-a[1]); const max=cats.length?cats[0][1]:1;
@@ -187,6 +189,7 @@ const EMO_RE=[
 ];
 function emojiAuto(desc,cat,tipo){
   const d=desc||"";
+  if(tipo==="deposito") return "🏧";
   if(tipo==="fatura") return "💳";
   if(tipo==="entrada") return /cheque|check/i.test(d)?"🧾":(cat==="Salário"||/sal[aá]rio/i.test(d))?"💼":"💰";
   for(const [re,e] of EMO_RE) if(re.test(d)) return e;
@@ -226,6 +229,7 @@ function abrirSalario(){
 }
 
 function rowMov(g){
+  if(g.t==="deposito") return `<button type="button" class="row" data-edit="${esc(g.id)}">${icE(g.emoji||"🏧")}<div class="main"><div class="t">${esc(g.desc||"Depósito no banco")}</div><div class="s">Depósito · ${esc(g.cat||"")} · ${fmtData(parse(g.data))}${g.conferido?' · <span style="color:var(--accent)">✓ no extrato</span>':""}</div></div><div class="amt" style="color:var(--muted)">${money(+g.valor)}<small>não é entrada nova</small></div></button>`;
   if(g.t==="entrada") return `<button type="button" class="row" data-edit="${esc(g.id)}">${icE(emojiDe(g))}<div class="main"><div class="t">${esc(g.desc||"Entrada")}</div><div class="s">${esc(g.pag||"")} · ${fmtData(parse(g.data))}${g.conferido?' · <span style="color:var(--accent)">'+(g.pag==="Cheque"?"✓ depositado":"✓ no extrato")+'</span>':""}</div></div><div class="amt" style="color:var(--accent)">+${money(+g.valor)}</div></button>`;
   if(g.t==="fatura") return `<button type="button" class="row dim" data-edit="${esc(g.id)}">${icE(emojiDe(g))}<div class="main"><div class="t">${esc(g.desc)}</div><div class="s">Pagamento de fatura (não conta como gasto) · ${fmtData(parse(g.data))}</div></div><div class="amt">${money(+g.valor)}</div></button>`;
   return `<button type="button" class="row" data-edit="${esc(g.id)}">${icE(emojiDe(g))}<div class="main"><div class="t">${esc(g.desc||g.cat)}</div><div class="s">${esc(g.cat||"")} · ${esc(g.pag||"")} · ${fmtData(parse(g.data))}${g.conferido?' · <span style="color:var(--accent)">✓ no extrato</span>':""}</div></div><div class="amt">${money(+g.valor)}</div></button>`;
@@ -246,8 +250,9 @@ function mesmoLancamento(m,e){
 // Confere tudo de novo: liga cada lançamento seu ao do extrato mais próximo e esconde a cópia do extrato
 async function reconciliar(lista){
   const L=lista||items;
-  const M=L.filter(i=>(i.t==="gasto"||i.t==="entrada")&&i.origem!=="extrato"&&!i.ignorar);
-  const E=L.filter(i=>(i.t==="gasto"||i.t==="entrada")&&i.origem==="extrato"&&!i.ignorar);
+  const tt=i=>i.t==="gasto"||i.t==="entrada"||i.t==="deposito";
+  const M=L.filter(i=>tt(i)&&i.origem!=="extrato"&&!i.ignorar);
+  const E=L.filter(i=>tt(i)&&i.origem==="extrato"&&!i.ignorar);
   const pares=[];
   for(const m of M) for(const e of E) if(mesmoLancamento(m,e)) pares.push([Math.abs(parse(e.data)-parse(m.data)),m,e]);
   pares.sort((a,b)=>a[0]-b[0]);
@@ -320,16 +325,16 @@ function seg(name,vals,sel){return `<div class="seg" data-seg="${name}">${vals.m
 
 let editando=null, tipoForm=null, apagarArmado=false;
 function abrir(t,it,pre){
-  editando=it||null; tipoForm=(t==="entrada"||t==="fatura")?"gasto":t; apagarArmado=false; const v=it||pre||{};
+  editando=it||null; tipoForm=(t==="entrada"||t==="fatura"||t==="deposito")?"gasto":t; apagarArmado=false; const v=it||pre||{};
   let html="";
   if(tipoForm==="gasto"){
     const tipo=v.t||"gasto";
     html=`<h3>${it?"Editar lançamento":"Novo lançamento"}</h3>
-    <label>Tipo</label>${seg("tipo",[["gasto","Gasto"],["entrada","Entrada"],["fatura","Pag. de fatura"]],tipo)}
+    <label>Tipo</label>${seg("tipo",[["gasto","Gasto"],["entrada","Entrada"],["deposito","Depósito"],["fatura","Pag. fatura"]],tipo)}
     <label>Valor ($)</label><input name="valor" type="number" inputmode="decimal" step="0.01" required value="${esc(v.valor??"")}">
     <label>Descrição</label><div class="descrow"><button type="button" class="emobtn" id="f-emoji">${esc(v.emoji||emojiAuto(v.desc,v.cat,tipo))}</button><input name="desc" id="f-desc" placeholder="Ex.: almoço, mercado, salário" value="${esc(v.desc||"")}"></div>
     <div class="emogrid hide" id="f-grid" style="margin-top:8px"></div><input type="hidden" name="emoji" value="${esc(v.emoji||"")}">
-    <label>Categoria</label><select name="cat" id="f-cat">${opts_(tipo==="entrada"?CATS_ENTRADA:CATS,v.cat||(tipo==="entrada"?"Salário":"Mercado"))}</select>
+    <label>Categoria</label><select name="cat" id="f-cat">${opts_(tipo==="entrada"?CATS_ENTRADA:tipo==="deposito"?MOTIVOS_DEP:tipo==="fatura"?["Pagamento de fatura"]:CATS,v.cat||(tipo==="entrada"?"Salário":tipo==="deposito"?MOTIVOS_DEP[0]:"Mercado"))}</select>
     <label>Conta / forma de pagamento</label><select name="pag">${opts_(CONTAS,v.pag||"Dinheiro")}</select>
     <label>Data</label><input name="data" type="date" required value="${esc(v.data||iso(new Date()))}">`;
   } else if(t==="assin"){
@@ -374,7 +379,7 @@ function abrir(t,it,pre){
     s.querySelectorAll("button").forEach(x=>x.classList.toggle("on",x===b));
     form.elements[s.dataset.seg].value=b.dataset.val;
     if(tipoForm==="meta"&&s.dataset.seg==="tipo"){$("#f-compra").classList.toggle("hide",b.dataset.val!=="compra");$("#l-alvo").textContent=b.dataset.val==="compra"?"Entrada":"Quero juntar";}
-    if(tipoForm==="gasto"&&s.dataset.seg==="tipo"){const c=$("#f-cat");const lst=b.dataset.val==="entrada"?CATS_ENTRADA:b.dataset.val==="fatura"?["Pagamento de fatura"]:CATS;c.innerHTML=opts_(lst,lst[0]);}
+    if(tipoForm==="gasto"&&s.dataset.seg==="tipo"){const c=$("#f-cat");const lst=b.dataset.val==="entrada"?CATS_ENTRADA:b.dataset.val==="deposito"?MOTIVOS_DEP:b.dataset.val==="fatura"?["Pagamento de fatura"]:CATS;c.innerHTML=opts_(lst,lst[0]);}
   });
   if(tipoForm==="meta"){
     const fe=$("#f-emoji"), fg=$("#f-grid");
@@ -484,14 +489,14 @@ async function salvarRapido(doc){
 
 // ---------- LANÇAR RÁPIDO ----------
 const L={tipo:"gasto",cents:0,catManual:false,emoji:""};
-function lEmoji(){ if(!$("#l-emoji")) return; let cat=$("#l-cat").value; if(cat==="Categoria…") cat=adivinharCat($("#l-desc").value,L.tipo)||""; $("#l-emoji").textContent=L.emoji||emojiAuto($("#l-desc").value,cat,L.tipo); }
+function lEmoji(){ if(!$("#l-emoji")) return; if(L.tipo==="deposito"){$("#l-emoji").textContent=L.emoji||"🏧";return} let cat=$("#l-cat").value; if(cat==="Categoria…") cat=adivinharCat($("#l-desc").value,L.tipo)||""; $("#l-emoji").textContent=L.emoji||emojiAuto($("#l-desc").value,cat,L.tipo); }
 const elL=$("#lancar");
 function fillSelect(sel,lista,val){sel.innerHTML=lista.map(o=>`<option ${o===val?"selected":""}>${esc(o)}</option>`).join("")}
 function ultimaConta(){const u=[...items].filter(i=>i.t==="gasto"&&i.origem==="app").sort(ordemData)[0];return (u&&u.pag)||"Dinheiro"}
 function lRender(){
   const v=$("#l-valor"); v.textContent=money(L.cents/100); v.classList.toggle("zero",L.cents===0);
   $("#l-ok").disabled=L.cents===0;
-  $("#l-ok").textContent=L.tipo==="entrada"?"Lançar entrada":"Lançar gasto";
+  $("#l-ok").textContent=L.tipo==="entrada"?"Lançar entrada":L.tipo==="deposito"?"Registrar depósito":"Lançar gasto";
   elL.querySelectorAll(".tipo button").forEach(b=>b.classList.toggle("on",b.dataset.tipo===L.tipo));
 }
 function abrirLancar(){
@@ -508,7 +513,8 @@ if(elL){
   $("#l-x").onclick=fecharLancar;
   elL.querySelectorAll(".tipo button").forEach(b=>b.onclick=()=>{
     L.tipo=b.dataset.tipo;
-    fillSelect($("#l-cat"),L.tipo==="entrada"?CATS_ENTRADA:["Categoria…",...CATS],L.tipo==="entrada"?"Salário":"Categoria…");
+    if(L.tipo==="deposito"){ fillSelect($("#l-cat"),MOTIVOS_DEP,MOTIVOS_DEP[0]); fillSelect($("#l-conta"),CONTAS_BANCO,CONTAS_BANCO[0]); }
+    else { fillSelect($("#l-cat"),L.tipo==="entrada"?CATS_ENTRADA:["Categoria…",...CATS],L.tipo==="entrada"?"Salário":"Categoria…"); fillSelect($("#l-conta"),CONTAS,ultimaConta()); }
     L.catManual=false; lRender(); lEmoji();
   });
   $("#l-teclado").onclick=e=>{
@@ -518,7 +524,7 @@ if(elL){
     if(navigator.vibrate) try{navigator.vibrate(8)}catch(_){}
     lRender();
   };
-  $("#l-desc").oninput=()=>{ if(!L.catManual){ const c=adivinharCat($("#l-desc").value,L.tipo); if(c) $("#l-cat").value=c; } lEmoji(); };
+  $("#l-desc").oninput=()=>{ if(!L.catManual&&L.tipo!=="deposito"){ const c=adivinharCat($("#l-desc").value,L.tipo); if(c) $("#l-cat").value=c; } lEmoji(); };
   $("#l-emoji").onclick=()=>{ const g=$("#l-grid"); montarGrade(g,L.emoji,e=>{L.emoji=e;lEmoji()}); g.classList.toggle("hide"); };
   $("#l-desc").onkeydown=e=>{ if(e.key==="Enter"){ e.preventDefault(); e.target.blur(); } };
   $("#l-cat").onchange=()=>{L.catManual=true;lEmoji()};
@@ -526,9 +532,10 @@ if(elL){
   $("#l-ok").onclick=async()=>{
     if(!store.ready()){toast("Ainda conectando… tente de novo em instantes.");return}
     let cat=$("#l-cat").value; if(cat==="Categoria…") cat=adivinharCat($("#l-desc").value,L.tipo)||(L.tipo==="entrada"?"Renda":"Outros");
-    const doc={t:L.tipo,valor:L.cents/100,desc:$("#l-desc").value.trim(),cat,pag:$("#l-conta").value,data:iso(new Date()),criado:Date.now(),origem:"app",emoji:L.emoji||""};
+    const dsc=$("#l-desc").value.trim()||(L.tipo==="deposito"?"Depósito — "+cat.toLowerCase():"");
+    const doc={t:L.tipo,valor:L.cents/100,desc:dsc,cat,pag:$("#l-conta").value,data:iso(new Date()),criado:Date.now(),origem:"app",emoji:L.emoji||""};
     $("#l-ok").disabled=true;
-    try{ const id=await salvarRapido(doc); fecharLancar(); toast((L.tipo==="entrada"?"Entrada de ":"Gasto de ")+money(doc.valor)+" lançado","Desfazer",()=>store.remove(id)); }
+    try{ const id=await salvarRapido(doc); fecharLancar(); toast((L.tipo==="entrada"?"Entrada de ":L.tipo==="deposito"?"Depósito de ":"Gasto de ")+money(doc.valor)+" lançado","Desfazer",()=>store.remove(id)); }
     catch(_){ toast("Não consegui salvar. Tente de novo."); lRender(); }
   };
 }
@@ -582,6 +589,17 @@ async function responder(txt){
   const gastos=of("gasto"), entradas=of("entrada"), assins=of("assin"), bens=of("bem");
   const ativas=assins.filter(a=>a.status!=="cancelada");
 
+  // Depósito no banco
+  if(/\b(depositei|deposito de|fiz um deposito)\b/.test(t)&&lerValor(t)){
+    const {v}=lerValor(txt);
+    const motivo=/salario|semana/.test(t)?MOTIVOS_DEP[0]:/cartao|pagar|conta|fatura/.test(t)?MOTIVOS_DEP[1]:/guardad|reserva/.test(t)?MOTIVOS_DEP[2]:MOTIVOS_DEP[3];
+    if(!store.ready()){bolha("Ainda estou conectando, tente de novo em instantes.","ela");return}
+    try{
+      const id=await salvarRapido({t:"deposito",valor:v,desc:"Depósito — "+motivo.toLowerCase(),cat:motivo,pag:"Santander conta corrente",data:iso(new Date()),criado:Date.now(),origem:"app",emoji:"🏧"});
+      bolha(`Anotado 🏧\nDepósito de ${money(v)} no Santander\nMotivo: ${motivo}\n(Não conta como dinheiro novo.)`,"ela",{rotulo:"Desfazer",fn:async()=>{await store.remove(id);bolha("Pronto, apaguei esse depósito.","ela")}});
+    }catch(_){bolha("Não consegui salvar agora. Tente de novo.","ela")}
+    return;
+  }
   // Anotar gasto/entrada
   const ehGasto=/\b(gastei|paguei|comprei|anota|lanca|lancar|gasto de|saiu)\b/.test(t);
   const ehEntrada=/\b(recebi|ganhei|entrou|caiu|vendi)\b/.test(t);
