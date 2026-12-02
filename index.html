@@ -14,7 +14,7 @@
 <link rel="icon" href="icons/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=17">
+<link rel="stylesheet" href="styles.css?v=18">
 </head>
 <body>
 
@@ -51,6 +51,7 @@
       <div class="card stat"><div class="lbl">Guardado</div><div class="val" id="s-guard">—</div></div>
       <div class="card stat"><div class="lbl">Investido</div><div class="val" id="s-inv">—</div></div>
     </div>
+    <div id="h-metas"></div>
     <h2>Próximas cobranças (30 dias)</h2>
     <div id="prox" class="list"></div>
     <h2>Últimos gastos</h2>
@@ -95,12 +96,16 @@
 
   <!-- PATRIMÔNIO -->
   <section id="v-patr" class="hide">
-    <h1>Economias e investimentos</h1>
-    <p class="sub">Atualize o valor de cada um de vez em quando.</p>
+    <h1>Patrimônio e metas</h1>
+    <p class="sub">Atualize os valores de vez em quando. Valores em real entram no total convertidos para dólar.</p>
     <div class="grid">
       <div class="card stat"><div class="lbl">Guardado</div><div class="val" id="p-guard">—</div></div>
       <div class="card stat"><div class="lbl">Investido</div><div class="val" id="p-inv">—</div></div>
     </div>
+    <div class="card" id="p-moedas" style="margin-top:12px"></div>
+    <div class="sechead"><h2>Metas</h2><button class="addbtn" id="add-meta">+ Nova meta</button></div>
+    <p class="note" id="m-sobra" style="margin-top:-4px"></p>
+    <div id="p-metas" class="list"></div>
     <div class="sechead"><h2>Guardado</h2><button class="addbtn" id="add-econ">+ Adicionar guardado</button></div>
     <div id="p-econ" class="list"></div>
     <div class="sechead"><h2>Investido</h2><button class="addbtn" id="add-inv">+ Adicionar investimento</button></div>
@@ -154,6 +159,6 @@
 <div class="sheet-bg" id="sheet-bg"></div>
 <div class="sheet" id="sheet"><form id="form" autocomplete="off"></form></div>
 
-<script type="module" src="app.js?v=17"></script>
+<script type="module" src="app.js?v=18"></script>
 </body>
 </html>
