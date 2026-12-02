@@ -44,7 +44,8 @@ function sobraMedia(){
   const n=new Date(); let tot=0,k=0;
   for(let i=1;i<=3;i++){const m=mesDe(new Date(n.getFullYear(),n.getMonth()-i,1));
     const e=soma(of("entrada").filter(x=>(x.data||"").slice(0,7)===m)), g=soma(of("gasto").filter(x=>(x.data||"").slice(0,7)===m));
-    if(e||g){tot+=e-g;k++}}
+    const temSal=items.some(x=>ehSalario(x)&&!x.oculto&&!x.ignorar&&(x.data||"").slice(0,7)===m);
+    if(temSal&&(e||g)){tot+=e-g;k++}}
   return k?tot/k:null;
 }
 function infoMeta(g){
@@ -158,7 +159,7 @@ function render(){
   const ec=bens.filter(b=>b.tipo!=="Investimento"), iv=bens.filter(b=>b.tipo==="Investimento");
   {
     $("#p-metas").innerHTML=metas.length?metas.map(rowMeta).join(""):'<div class="empty">Toque em "+ Nova meta" para criar a meta do carro ou de juntar dinheiro.</div>';
-    const sm=sobraMedia(); $("#m-sobra").textContent=sm==null?"":`Nos últimos 3 meses sobrou em média ${money(sm)} por mês (entradas menos gastos).`; }
+    const sm=sobraMedia(); $("#m-sobra").textContent=sm==null?"":`Sobra média por mês (meses com salário registrado): ${money(sm)} (entradas menos gastos).`; }
   $("#p-econ").innerHTML=ec.length?ec.map(rowBem).join(""):'<div class="empty">Toque em "+ Adicionar guardado" para colocar poupança, caixinha ou dinheiro guardado.</div>';
   $("#p-invs").innerHTML=iv.length?iv.map(rowBem).join(""):'<div class="empty">Toque em "+ Adicionar investimento" para colocar ações, CDB, corretora…</div>';
 
