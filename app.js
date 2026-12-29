@@ -1,6 +1,6 @@
 // Minhas Finanças — liga as telas ao Firebase (login, dados e notificações)
 import { firebaseConfig, vapidKey } from "./firebase-config.js";
-import { iniciarApp } from "./core.js?v=21";
+import { iniciarApp } from "./core.js?v=22";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail, signOut } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { initializeFirestore, persistentLocalCache, collection, doc, setDoc, addDoc, deleteDoc, onSnapshot, writeBatch, getDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
@@ -47,20 +47,13 @@ const store = {
 };
 
 const ui = iniciarApp(store, {
-  extratoUrl: "transacoes.json",
   nome: "Heloisa",
   assistente: "Lumi",
   afterRender: atualizarAvisoNotif
 });
 
 // ---------- Login ----------
-let modoCriar = false;
-$("#login-toggle").onclick = () => {
-  modoCriar = !modoCriar;
-  $("#login-btn").textContent = modoCriar ? "Criar conta" : "Entrar";
-  $("#login-toggle").textContent = modoCriar ? "Já tenho conta. Entrar" : "Primeira vez? Criar conta";
-  $("#login-sub").textContent = modoCriar ? "Crie sua conta com e-mail e uma senha (mínimo 6 letras ou números)." : "Entre para ver suas contas.";
-};
+const modoCriar = false; // criar conta foi desligado: o app é só da Heloisa
 $("#login-form").onsubmit = async e => {
   e.preventDefault();
   const f = Object.fromEntries(new FormData(e.target).entries());
@@ -113,8 +106,7 @@ let ofereceu = false;
 async function oferecerDadosIniciais() {
   if (ofereceu) return; ofereceu = true;
   try {
-    const r = await fetch("seed.json"); const seed = await r.json();
-    await store.bulk(seed.map((o, i) => ["a" + String(i + 1).padStart(2, "0"), o]));
+    // Os dados iniciais já estão na sua conta. Nada é baixado do site.
   } catch (_) {}
 }
 
